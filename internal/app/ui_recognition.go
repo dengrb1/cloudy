@@ -22,10 +22,26 @@ type recognitionView struct {
 	results []recognition.Result
 }
 
-func (a *app) songRecognitionButton(c *ui.Context) {
+func (a *app) songRecognitionButton(c *ui.Context, field ui.Element) {
 	if recognition.Available {
-		iconButton(c.Key("song-recognition"), iconRecognition, 15, a.pal.muted, "听歌识曲").Size(24, 28).Tooltip("听歌识曲").OnClick(func() {
+		const label = "听歌识曲"
+		button := iconButton(c.Key("song-recognition"), iconRecognition, 15, a.pal.muted, label).Size(24, 28).OnClick(func() {
 			a.songRecognition.open = true
+		})
+		// Below the button is the search popup; keep the tip beside the field.
+		ui.TooltipBase(c, button, func(tip ui.Element) {
+			t := c.Theme()
+			bg, ink := t.Inverse, t.InverseText
+			if bg == ui.Transparent {
+				bg = t.Text
+			}
+			if ink == ui.Transparent {
+				ink = t.Background
+			}
+			tip.AttachTo(field, ui.AnchorRight, ui.AnchorLeft).Margin(0, 0, 0, 8).
+				Padding(5, 8).Radius(8).Background(bg).TextColor(ink).FontSize(t.FontSize-1).
+				Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.2)).
+				Children(func() { ui.Text(c, label).SingleLine() })
 		})
 	}
 }

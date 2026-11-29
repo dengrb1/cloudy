@@ -191,6 +191,91 @@ func TestSearchHistoryChoice(t *testing.T) {
 	}
 }
 
+// Enter on a highlighted song used to close the popup and lose the choice.
+func TestSearchSongSuggestionChoice(t *testing.T) {
+	const query, song = "春日", "春日影"
+	for _, method := range []string{"arrows", "hover", "click", "raw", "closed", "submit-button"} {
+		t.Run(method, func(t *testing.T) {
+			asked := fakeSearch(t)
+			a := newTestApp()
+			a.settings = defaultSettings()
+			tt := ui.NewTester(a.view, 1200, 800)
+			tt.Frame()
+			if err := tt.Click("搜索"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type(query)
+			tt.Frame()
+			// Finish the debounce without the network; show one suggestion.
+			a.dismissSuggestions()
+			a.suggestions = suggestState{query: query, items: suggestionList(netease.Suggestions{
+				Songs: []netease.Track{{ID: 8, Name: song}},
+			})}
+			settle(tt)
+			want := song
+			switch method {
+			case "arrows":
+				tt.Key(0, ui.KeyDown)
+				tt.Key(0, ui.KeyEnter)
+			case "hover":
+				r, ok := tt.Find("单曲：" + song)
+				if !ok {
+					t.Fatal("song suggestion was not shown")
+				}
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.Key(0, ui.KeyEnter)
+			case "click":
+				if err := tt.Click("单曲：" + song); err != nil {
+					t.Fatal(err)
+				}
+			case "raw":
+				want = query
+				tt.Key(0, ui.KeyEnter)
+			case "closed":
+				want = query
+				tt.Key(0, ui.KeyEscape)
+				tt.Key(0, ui.KeyEnter)
+			case "submit-button":
+				want = query
+				if err := tt.Click("提交搜索"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tt.Frame()
+			if a.route != (route{page: pageSearch, query: want, kind: netease.SearchSongs}) || a.query != want {
+				t.Fatalf("went to %+v with %q in the field, want song search for %q", a.route, a.query, want)
+			}
+			if got := wait(t, asked, "the search"); got != (searchRequest{want, netease.SearchSongs, 0}) {
+				t.Errorf("searched %+v", got)
+			}
+			if len(asked) != 0 || !slices.Equal(a.settings.SearchHistory, []string{want}) {
+				t.Errorf("duplicate search or wrong history: %q", a.settings.SearchHistory)
+			}
+			if _, ok := tt.Find("搜索建议"); ok {
+				t.Error("suggestions stayed open after the search")
+			}
+		})
+	}
+}
+
+// Whitespace in the search field does not navigate or enter the history.
+func TestSearchIgnoresBlank(t *testing.T) {
+	asked := fakeSearch(t)
+	a := newTestApp()
+	a.settings = defaultSettings()
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("搜索"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("  ")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if a.route.page == pageSearch || len(asked) != 0 || len(a.settings.SearchHistory) != 0 {
+		t.Fatalf("blank input navigated to %+v or changed the search history", a.route)
+	}
+}
+
 // Typing asks for suggestions once it pauses, and a suggested album opens
 // its page, remembering the query.
 func TestSuggestionOpensPage(t *testing.T) {
