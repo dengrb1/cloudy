@@ -1175,6 +1175,12 @@ func (p *Player) openContext(ctx context.Context, t netease.Track, level string)
 		p.Cache.remove(path)
 	}
 	info, err := songURL(ctx, t.ID, level)
+	if t.ProgramID == 0 && netease.IsEffect(level) && errors.Is(err, netease.ErrUnavailable) &&
+		!errors.Is(err, netease.ErrNoCopyright) && ctx.Err() == nil {
+		// The selected mix may be unavailable even when this song is playable.
+		// Try its regular cache and stream without labeling either as this mix.
+		return p.openContext(ctx, t, "lossless")
+	}
 	if err != nil {
 		return nil, nil, err
 	}
