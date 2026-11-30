@@ -103,26 +103,6 @@ func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label
 	return b
 }
 
-// tooltipBeside uses MyGo's Theme styling and TooltipBase behavior. The
-// pinned Element.Tooltip only places tips above or below their trigger.
-func tooltipBeside(c *ui.Context, trigger, beside ui.Element, label string) {
-	t := c.Theme()
-	fill, ink := t.Inverse, t.InverseText
-	if fill == ui.Transparent {
-		fill = t.Text
-	}
-	if ink == ui.Transparent {
-		ink = t.Background
-	}
-	ui.TooltipBase(c, trigger, func(tip ui.Element) {
-		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
-			Background(fill).TextColor(ink).FontSize(t.FontSize-1).
-			Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.2)).
-			AttachTo(beside, ui.AnchorRight, ui.AnchorLeft).MarginStart(t.Space(1.5)).
-			Children(func() { ui.Text(c, label) })
-	})
-}
-
 // playButton is the icon button that plays and pauses, its icon turning
 // from one into the other.
 func playButton(c *ui.Context, playing bool, size float32, color ui.Color) ui.Element {

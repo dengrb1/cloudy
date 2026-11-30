@@ -279,6 +279,21 @@ func TestSearchIgnoresBlank(t *testing.T) {
 	}
 }
 
+// Tab goes to the search field, not to the magnifier in it first.
+func TestSearchTabOrder(t *testing.T) {
+	fakeSearch(t)
+	a := newTestApp()
+	a.settings = defaultSettings()
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Type("春")
+	tt.Frame()
+	if a.query != "春" {
+		t.Fatalf("typed after Tab, the field holds %q", a.query)
+	}
+}
+
 // Typing asks for suggestions once it pauses, and a suggested album opens
 // its page, remembering the query.
 func TestSuggestionOpensPage(t *testing.T) {
