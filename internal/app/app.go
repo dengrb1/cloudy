@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"netease-music-mygo/internal/discord"
 	"netease-music-mygo/internal/netease"
 	"netease-music-mygo/internal/player"
 )
@@ -53,6 +54,9 @@ type app struct {
 	// automation is the socket tools on this computer operate the app
 	// through, always (automation_server.go).
 	automation *automationServer
+
+	// presence shows on Discord what plays (presence.go), nil without.
+	presence *discord.Client
 
 	win   *mygo.Window
 	notch *notch
@@ -120,9 +124,14 @@ type app struct {
 	signingOut     bool           // whether to sign out, asked
 	liked          map[int64]bool // the songs the listener likes
 	likeEdits      map[int64]*likeEdit
-	likeNext       time.Time // earliest next individual song request
-	likeRevision   int       // local edits newer than a personal-data request
-	likeBatches    int       // bulk requests still being sent
+	likeNext       time.Time            // earliest next individual song request
+	hearts         []madeHeart          // given here lately, nil until read
+	likeRevision   int                  // local edits newer than a personal-data request
+	likeBatches    int                  // bulk requests still being sent
+	orderEdits     map[int64]*orderEdit // the moves of songs in playlists on their way
+	songDrag       songDrag
+	orderGlide     int // frames until the list glides to its songs, to be ordered
+	orderRevision  int // counts the moves of songs
 	librarySync    librarySync
 	playlistAt     map[int64]time.Time
 	redCounts      map[int64]*redCountState
@@ -508,12 +517,14 @@ func Run() error {
 			a.sleep.minutes = 0
 			a.toast = "定时结束，本首播完后已暂停"
 		}
+		a.startPresence()
 		a.pl.Changed = func() {
 			a.keepSession()
 			a.noteQueueSource()
 			a.autoFollow()
 			a.syncCaptions()
 			a.syncThumbs()
+			a.syncPresence()
 			// 暂停后的桌面歌词已停止定时刷新，恢复播放时需唤醒其他窗口。
 			a.redraw()
 		}

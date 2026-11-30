@@ -103,7 +103,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 		}
 		a.backdropCache = backdropCache{}
 		layer.Top(0).Left(0).Right(0).Bottom(0).Invisible()
-		a.queueAt, a.wallState.track = -1, 0
+		a.queueAt, a.wallState.track, a.wallState.find = -1, 0, wallFind{}
 		a.npK = 0
 		return
 	}
@@ -235,7 +235,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		a.queueAt = -1
 	}
 	if a.npPane != paneWall {
-		a.wallState.track = 0
+		a.wallState.track, a.wallState.find = 0, wallFind{}
 	}
 	{
 		// The top strip drags the window; the chevron closes the view,
@@ -530,7 +530,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 				case paneLyrics:
 					tools = a.lyricsPane(c, tr, h)
 				case paneComments:
-					a.commentsPane(c, tr)
+					a.commentsPane(c, a.commentsFor(tr))
 				case paneWiki:
 					a.wikiPane(c, tr)
 				case paneProgram:
@@ -790,6 +790,7 @@ func (a *app) qualityBadge(c *ui.Context) {
 // stageBar is the slim bar along the foot of the stage: what plays, where
 // it is, and the controls.
 func (a *app) stageBar(c *ui.Context, tr *netease.Track, art *artwork, accent ui.Color, calm float32) {
+	a.tickTimes(c)
 	pl := a.pl
 	ui.Column(c).Padding(0, 48, 28, 48).Gap(10).Children(func() {
 		a.scrubber(c.Key("stage-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 14, accent.Mix(white, 0.35))
