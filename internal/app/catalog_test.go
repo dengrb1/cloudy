@@ -289,6 +289,7 @@ func TestSearchTabOrder(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	tt.Type("春")
 	tt.Frame()
+	a.dismissSuggestions() // its timer, before it asks in the next test
 	if a.query != "春" {
 		t.Fatalf("typed after Tab, the field holds %q", a.query)
 	}
