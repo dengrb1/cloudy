@@ -734,30 +734,35 @@ const normPreamp = 4
 // Not known yet, it plays at the gain of most songs meanwhile, and s is
 // measured, for the gain to glide to its own once it is: the load of gen.
 func (p *Player) startGain(gen int, t netease.Track, info *netease.Stream, s stream) float64 {
-	var fileKey string
-	if info != nil && info.Path != "" {
-		fileKey = loudKey(t, info.Path)
+	var path, level string
+	if info != nil {
+		path, level = info.Path, info.Level
 	}
-	idKey := loudKey(netease.Track{ID: t.ID, ProgramID: t.ProgramID}, "")
+	// A local file may be a different mix of the same song.
+	key := loudKey(t, path, level)
+	f, flac := s.(*flacStream)
+	downmixed := flac && f.info.NChannels > 2
+	if downmixed && key != "" {
+		key += "|downmix"
+	}
 	p.loud, p.loudKnown = loudness{}, false
-	if l, ok := streamLoudness(info); ok {
-		// Kept by the song's id too, for its file once downloaded.
-		p.Loud.put(idKey, l)
+	if l, ok := streamLoudness(info); ok && !downmixed {
+		p.Loud.put(key, l)
 		p.loud, p.loudKnown = l, true
 		return loudGain(l)
 	}
-	for _, k := range []string{fileKey, idKey} {
-		if l, ok := p.Loud.get(k); ok {
-			p.loud, p.loudKnown = l, true
-			return loudGain(l)
-		}
+	if l, ok := p.Loud.get(key); ok {
+		p.loud, p.loudKnown = l, true
+		return loudGain(l)
 	}
 	var peak float64
-	if info != nil {
+	if downmixed {
+		peak = 1 // the downmixed samples can reach full scale
+	} else if info != nil {
 		peak = info.Peak
 	}
 	if p.Normalize != nil && p.Normalize() {
-		p.measureLater(gen, s, t.Duration, fileKey, idKey)
+		p.measureLater(gen, s, t.Duration, key)
 	}
 	return loudGain(loudness{Gain: unknownGain, Peak: peak})
 }

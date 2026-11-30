@@ -1331,7 +1331,7 @@ func anSmooth(k float32) float32 {
 // anLevels name NetEase's levels as its app does.
 var anLevels = map[string]string{
 	"standard": "标准", "higher": "较高", "exhigh": "极高", "lossless": "无损", "hires": "Hi-Res",
-	"jyeffect": "高清环绕声", "sky": "沉浸环绕声", "dolby": "杜比全景声", "jymaster": "超清母带",
+	"jyeffect": "高清臻音", "sky": "沉浸环绕声", "dolby": "杜比全景声", "jymaster": "超清母带",
 }
 
 // anSourceChips are what is known of where tr plays from, a chip each, and
