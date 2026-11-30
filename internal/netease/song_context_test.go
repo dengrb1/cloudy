@@ -196,7 +196,7 @@ func TestSongURLEffectLevelsRequestFLAC(t *testing.T) {
 							q.Get("immerseType") != wantImmersion || q.Has("immerseType") != (wantImmersion != "") {
 							t.Errorf("request parameters: %v", q)
 						}
-						body := `{"code":200,"data":[{"url":"https://audio.test/song.flac","type":"flac","size":1000}]}`
+						body := `{"code":200,"data":[{"url":"https://audio.test/song.flac","type":"flac","size":1000,"level":"` + level + `"}]}`
 						return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 					})
 					st, err := api.ask(context.Background(), 1, level)
@@ -226,5 +226,27 @@ func TestCloudWAVStreams(t *testing.T) {
 	}
 	if _, err := streamFromSongURLData(200, songURLData{URL: "http://audio.test/song.ape", Type: "ape"}, "lossless"); !errors.Is(err, errUnsupportedFormat) {
 		t.Fatalf("ape: %v", err)
+	}
+}
+
+// An effect mix is only available when the service identifies the delivered stream.
+func TestSongURLRequiresConfirmedEffectLevel(t *testing.T) {
+	for _, requested := range []string{"sky", "jyeffect"} {
+		// Catalog candidates returned 404 for the mix but had a normal stream.
+		if _, err := streamFromSongURLData(200, songURLData{Code: 404}, requested); err != ErrUnavailable {
+			t.Errorf("404 on %q returned %v, want a missing mix", requested, err)
+		}
+		for _, returned := range []string{"", "unrecognized", "lossless", requested} {
+			st, err := streamFromSongURLData(200, songURLData{
+				URL: "https://audio.test/song.flac", Type: "flac", Level: returned,
+			}, requested)
+			if returned == "" || returned == "unrecognized" {
+				if st != nil || !errors.Is(err, ErrUnavailable) {
+					t.Errorf("requested %q with unknown response %q: stream=%v error=%v", requested, returned, st, err)
+				}
+			} else if err != nil || st == nil || st.Level != returned {
+				t.Errorf("requested %q, response %q: stream=%v error=%v", requested, returned, st, err)
+			}
+		}
 	}
 }

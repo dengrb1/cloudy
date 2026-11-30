@@ -705,6 +705,10 @@ func streamFromSongURLData(code int, d songURLData, level string) (*Stream, erro
 		// retrying it waits on the song for good.
 		switch d.Code {
 		case 404:
+			// An absent effect mix says nothing about the regular stream.
+			if IsEffect(level) {
+				return nil, ErrUnavailable
+			}
 			return nil, ErrNoCopyright
 		case 0, 200:
 			// No reason given: maybe a hiccup, so worth a few retries.
@@ -726,9 +730,12 @@ func streamFromSongURLData(code int, d songURLData, level string) (*Stream, erro
 	if d.Peak != nil {
 		s.Peak = *d.Peak
 	}
-	// The level names the song's file in the cache: one not of Levels is
-	// taken for the one asked for.
+	// The level names the song's file in the cache. Missing levels may
+	// inherit the request for ordinary quality, but can't identify a mix.
 	if !slices.Contains(Levels, s.Level) {
+		if IsEffect(level) {
+			return nil, ErrUnavailable
+		}
 		s.Level = level
 	}
 	s.URL = upgradeStreamURL(d.URL)
