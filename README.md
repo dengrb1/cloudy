@@ -11,7 +11,7 @@ Captured on Windows, 2026-11-29 (Asia/Shanghai), through cloudy-dev MCP isolated
 
 ## Search Enter
 - Before: upstream/main dc8e42e.
-- After: search PR commit 06f827e.
-- Recaptured in this closeout: light suggestions, dark history and dark solid-material suggestions.
+- After: search PR commit 4b8d619.
+- Recaptured on 2026-11-30: light suggestions, dark history and dark solid-material suggestions.
 - Baseline: Down + Enter closed suggestions but remained on home. Fixed: the same interaction opened search for the selected song.
 - Tooltip geometry is checked against popup bounds. Native Chinese IME candidate-confirmation is not covered.
