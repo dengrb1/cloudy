@@ -39,12 +39,15 @@ var recognizeSong = recognition.Recognize
 // before them and the asks.
 const recognitionLimit = 45 * time.Second
 
-func (a *app) songRecognitionButton(c *ui.Context) {
+func (a *app) songRecognitionButton(c *ui.Context, field ui.Element) {
 	if recognition.Available {
-		iconButton(c.Key("song-recognition"), iconRecognition, 15, a.pal.muted, "听歌识曲").Size(24, 28).Tooltip("听歌识曲").OnClick(func() {
+		const label = "听歌识曲"
+		button := iconButton(c.Key("song-recognition"), iconRecognition, 15, a.pal.muted, label).Size(24, 28).Description(label).OnClick(func() {
 			a.openSongRecognition()
 			a.startSongRecognition()
 		})
+		// Below the button is the search popup; keep the tip beside the field.
+		tooltipBeside(c, button, field, label)
 	}
 }
 

@@ -93,25 +93,25 @@ func suggestionList(res netease.Suggestions) []suggestion {
 // before.
 func (a *app) searchField(c *ui.Context) {
 	p := a.pal
-	field := ui.Row(c).Height(34).PaddingX(12).Gap(7).Radius(17).AlignItems(ui.Center).Margin(0, 0, 14, 0)
+	field := ui.Row(c).Height(34).Padding(0, 12, 0, 7).Gap(7).Radius(17).AlignItems(ui.Center).Margin(0, 0, 14, 0)
 	if c.Focused(a.searchBox) {
 		field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
 	} else {
 		field.Background(p.hover).Border(1, p.hairline)
 	}
 	field.Children(func() {
-		ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted)
+		// Keep the original icon and input positions with a wider hit area.
+		submit := ui.ButtonBase(c.Key("submit")).Size(24, 28).Margin(0, -5, 0, 0).
+			Center().Label("提交搜索").TextColor(p.muted).KeepFocus()
+		submit.Children(func() { ui.Icon(c, iconSearch).Size(14, 14) })
 		cb := ui.ComboboxBase(c.Key("search"), &a.query)
 		in := cb.Input.Bind(&a.searchBox).Grow(1).MinWidth(0).
 			Placeholder("搜索歌曲、歌手、播客").FontSize(13).Label("搜索")
-		a.songRecognitionButton(c)
 		q := strings.TrimSpace(a.query)
+		a.songRecognitionButton(c, field)
 		s := &a.suggestions
-		switch {
-		case in.Focused() && cb.Open() && q != "":
+		if in.Focused() && cb.Open() && q != "" {
 			a.suggest(q)
-		case s.query != "":
-			a.dismissSuggestions()
 		}
 		// Empty, it lists the searches before, if any.
 		if q == "" && len(a.settings.SearchHistory) == 0 {
@@ -155,12 +155,16 @@ func (a *app) searchField(c *ui.Context) {
 				ui.Box(c).Size(30, 30)
 			}))
 		}
+		// Enter on an option closes the combobox before Chosen reports it.
+		// Keep the suggestions until the choice has been resolved.
 		if key, ok := cb.Chosen(); ok {
-			cb.SetOpen(false)
 			a.choose(key, q)
-		} else if in.Submitted() && q != "" {
+		} else if q != "" && (in.Submitted() || submit.Clicked()) {
 			cb.SetOpen(false)
 			a.search(q)
+		}
+		if s.query != "" && (!in.Focused() || !cb.Open() || q == "") {
+			a.dismissSuggestions()
 		}
 	})
 }
