@@ -17,9 +17,9 @@ import (
 const (
 	// AnBands is how many bands each channel's spectrum is in.
 	AnBands = 64
-	// anSlots is how many chunks the ring keeps: ~11.9 s at 44.1 kHz,
-	// some 80 KB, enough history for the tempo.
-	anSlots = 512
+	// Keep ten seconds for tempo plus two for chunks decoded ahead of playback.
+	anTempoSeconds = 10
+	anRingSeconds  = anTempoSeconds + 2
 )
 
 // analyzing is whether the streams measure the analysis.
@@ -85,7 +85,8 @@ type analyzer struct {
 }
 
 func newAnalyzer(rate int) *analyzer {
-	an := &analyzer{slots: make([]anSlot, anSlots), fl: make([]complex128, fftSize), fr: make([]complex128, fftSize)}
+	n := (rate*anRingSeconds + fftSize - 1) / fftSize
+	an := &analyzer{slots: make([]anSlot, n), fl: make([]complex128, fftSize), fr: make([]complex128, fftSize)}
 	for i := range an.slots {
 		an.slots[i].chunk = -1
 	}
@@ -180,7 +181,7 @@ func (an *analyzer) analyze(chunk int64, l, r []float32, window *[fftSize]float3
 	}
 	slot.low = float32(low / float64(lowBands))
 	an.mu.Lock()
-	an.slots[chunk%anSlots] = slot
+	an.slots[chunk%int64(len(an.slots))] = slot
 	an.mu.Unlock()
 }
 
@@ -229,10 +230,10 @@ func (an *analyzer) loudness(last int64, n int) (float64, bool) {
 	defer an.mu.RUnlock()
 	var sum float64
 	for c := last - int64(n) + 1; c <= last; c++ {
-		if c < 0 || an.slots[c%anSlots].chunk != c {
+		if c < 0 || an.slots[c%int64(len(an.slots))].chunk != c {
 			return 0, false
 		}
-		sum += float64(an.slots[c%anSlots].kms)
+		sum += float64(an.slots[c%int64(len(an.slots))].kms)
 	}
 	return sum / float64(n), true
 }
@@ -244,7 +245,7 @@ func (an *analyzer) peakOver(last int64, n int) float32 {
 	defer an.mu.RUnlock()
 	var p float32
 	for c := max(0, last-int64(n)+1); c <= last; c++ {
-		if s := &an.slots[c%anSlots]; s.chunk == c {
+		if s := &an.slots[c%int64(len(an.slots))]; s.chunk == c {
 			p = max(p, s.peak)
 		}
 	}
@@ -265,7 +266,7 @@ func (an *analyzer) at(chunk int64) (Analysis, bool) {
 	}
 	an.mu.RLock()
 	defer an.mu.RUnlock()
-	s := &an.slots[chunk%anSlots]
+	s := &an.slots[chunk%int64(len(an.slots))]
 	if s.chunk != chunk {
 		return Analysis{}, false
 	}
@@ -284,10 +285,10 @@ func (an *analyzer) lows(last int64, dst []float32) int {
 	n := 0
 	for i := len(dst) - 1; i >= 0; i-- {
 		c := last - int64(len(dst)-1-i)
-		if c < 0 || an.slots[c%anSlots].chunk != c {
+		if c < 0 || an.slots[c%int64(len(an.slots))].chunk != c {
 			break
 		}
-		dst[i] = an.slots[c%anSlots].low
+		dst[i] = an.slots[c%int64(len(an.slots))].low
 		n++
 	}
 	return n
@@ -302,15 +303,22 @@ func (p *Player) Analysis() (Analysis, bool) {
 	return an.at(chunk)
 }
 
-// AnalysisLows fills dst with the low end of the chunks up to the one
-// playing, oldest first, and returns how many of the latest were measured,
-// and how many chunks there are a second.
-func (p *Player) AnalysisLows(dst []float32) (n int, perSecond float64) {
+// AnalysisLows returns up to ten seconds of the measured low end, oldest
+// first, and the number of chunks per second. It reuses dst's capacity.
+func (p *Player) AnalysisLows(dst []float32) ([]float32, float64) {
 	an, chunk := p.analyzerNow()
 	if an == nil {
-		return 0, 0
+		return dst[:0], 0
 	}
-	return an.lows(chunk, dst), float64(p.stream.SampleRate()) / fftSize
+	per := float64(an.rate) / fftSize
+	count := int(math.Ceil(anTempoSeconds * per))
+	if cap(dst) < count {
+		dst = make([]float32, count)
+	}
+	dst = dst[:count]
+	n := an.lows(chunk, dst)
+	copy(dst, dst[len(dst)-n:])
+	return dst[:n], per
 }
 
 func (p *Player) analyzerNow() (*analyzer, int64) {
@@ -350,7 +358,7 @@ func (p *Player) AnalysisLoudness() (momentary, shortTerm float64, ok bool) {
 	}
 	per := float64(an.rate) / fftSize
 	m, ok1 := an.loudness(chunk, max(1, int(math.Round(0.4*per))))
-	s, ok2 := an.loudness(chunk, min(anSlots-1, int(math.Round(3*per))))
+	s, ok2 := an.loudness(chunk, max(1, int(math.Round(3*per))))
 	if !ok1 || !ok2 {
 		return 0, 0, false
 	}

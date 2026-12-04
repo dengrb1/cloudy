@@ -766,6 +766,10 @@ func streamFromSongURLData(code int, d songURLData, level string) (*Stream, erro
 		}
 		s.Level = level
 	}
+	// A different effect is not a lower quality of the requested mix.
+	if IsEffect(s.Level) && s.Level != level {
+		return nil, ErrUnavailable
+	}
 	s.URL = upgradeStreamURL(d.URL)
 	return &s, nil
 }

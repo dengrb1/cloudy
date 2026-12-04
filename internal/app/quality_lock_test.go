@@ -39,7 +39,7 @@ func TestQualityLockedByMembership(t *testing.T) {
 					t.Errorf("%s open=%v, want %v", level, got, want)
 				}
 				found := false
-				for _, act := range a.qualityAction().sub[0] {
+				for _, act := range a.qualityAction(nil).sub[0] {
 					for _, q := range qualityLevels {
 						if q.level != level || act.label != q.label {
 							continue

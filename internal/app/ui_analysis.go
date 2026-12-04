@@ -103,7 +103,7 @@ type anView struct {
 
 	// The tempo: the low end of the chunks played lately, its estimates,
 	// and a beat, fading.
-	lows    [420]float32
+	lows    []float32
 	bpmHist []float32
 	bpm     float32
 	tempoAt time.Time
@@ -205,7 +205,8 @@ func (v *anView) step(now time.Time, pl *player.Player) {
 		// Another song: what was of the last one goes.
 		v.of = cur.ID
 		v.peakSong, v.clips, v.key, v.keySure, v.songOK = 0, 0, "", 0, false
-		v.readAt = time.Time{}
+		v.bpmHist, v.bpm = v.bpmHist[:0], 0
+		v.readAt, v.tempoAt = time.Time{}, time.Time{}
 	}
 	if !playing {
 		// Paused, all stays as it was, rather than falling away: still,
@@ -340,8 +341,9 @@ func (v *anView) step(now time.Time, pl *player.Player) {
 	}
 	if now.Sub(v.tempoAt) >= time.Second {
 		v.tempoAt = now
-		n, per := pl.AnalysisLows(v.lows[:])
-		if bpm, ok := tempoOf(v.lows[len(v.lows)-n:], per); ok {
+		var per float64
+		v.lows, per = pl.AnalysisLows(v.lows)
+		if bpm, ok := tempoOf(v.lows, per); ok {
 			v.bpmHist = append(v.bpmHist, bpm)
 			if len(v.bpmHist) > 7 {
 				v.bpmHist = v.bpmHist[1:]

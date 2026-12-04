@@ -2,9 +2,14 @@ package player
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"math"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/audio"
+	"github.com/mewkiz/flac/meta"
 )
 
 // A tone in the left channel alone shows in the left's spectrum at its
@@ -55,6 +60,32 @@ func TestAnalysisChannelsAndCorrelation(t *testing.T) {
 	lows := make([]float32, 6)
 	if n := s.analyzer().lows(15, lows); n != 6 {
 		t.Errorf("%d lows measured in a row, want 6", n)
+	}
+}
+
+// Hi-Res BPM needs at least five seconds of history even when decoding is ahead of playback.
+func TestAnalysisTempoHistoryAtHighSampleRates(t *testing.T) {
+	SetAnalyzing(true)
+	defer SetAnalyzing(false)
+	for _, rate := range []int{44100, 96000, 192000} {
+		t.Run(fmt.Sprint(rate), func(t *testing.T) {
+			s := newSpectrum(rate, 0)
+			per := float64(rate) / fftSize
+			last := int64(10 * per)
+			chunk := make([]float32, 2*fftSize)
+			// The decoder is over a second ahead of the audible chunk.
+			for c := int64(0); c <= last+int64(1.25*per); c++ {
+				s.feed(c*fftSize, chunk)
+			}
+			p := Player{
+				stream: &flacStream{spec: s, info: &meta.StreamInfo{SampleRate: uint32(rate)}},
+				out:    &audio.Player{}, playing: true, seeking: true, seekTo: 10 * time.Second,
+			}
+			lows, chunksPerSecond := p.AnalysisLows(nil)
+			if chunksPerSecond != per || float64(len(lows)) < 5*per {
+				t.Fatalf("only %.2f seconds of tempo history; need 5", float64(len(lows))/per)
+			}
+		})
 	}
 }
 

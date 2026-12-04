@@ -236,11 +236,15 @@ func TestSongURLRequiresConfirmedEffectLevel(t *testing.T) {
 		if _, err := streamFromSongURLData(200, songURLData{Code: 404}, requested); err != ErrUnavailable {
 			t.Errorf("404 on %q returned %v, want a missing mix", requested, err)
 		}
-		for _, returned := range []string{"", "unrecognized", "lossless", requested} {
+		other := "jyeffect"
+		if requested == other {
+			other = "sky"
+		}
+		for _, returned := range []string{"", "unrecognized", "lossless", other, requested} {
 			st, err := streamFromSongURLData(200, songURLData{
 				URL: "https://audio.test/song.flac", Type: "flac", Level: returned,
 			}, requested)
-			if returned == "" || returned == "unrecognized" {
+			if returned == "" || returned == "unrecognized" || returned == other {
 				if st != nil || !errors.Is(err, ErrUnavailable) {
 					t.Errorf("requested %q with unknown response %q: stream=%v error=%v", requested, returned, st, err)
 				}
