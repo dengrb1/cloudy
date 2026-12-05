@@ -2,7 +2,6 @@ package player
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"math"
 	"testing"
@@ -57,35 +56,24 @@ func TestAnalysisChannelsAndCorrelation(t *testing.T) {
 	if an, _ := s.analyzer().at(13); an.Corr > -0.99 {
 		t.Errorf("opposed: correlation %.2f", an.Corr)
 	}
-	lows := make([]float32, 6)
-	if n := s.analyzer().lows(15, lows); n != 6 {
-		t.Errorf("%d lows measured in a row, want 6", n)
-	}
 }
 
-// Hi-Res BPM needs at least five seconds of history even when decoding is ahead of playback.
-func TestAnalysisTempoHistoryAtHighSampleRates(t *testing.T) {
+// At 192 kHz, decoder read-ahead used to overwrite the audible three-second loudness window.
+func TestAnalysisLoudnessWithHiResReadAhead(t *testing.T) {
+	const rate = 192000
 	SetAnalyzing(true)
 	defer SetAnalyzing(false)
-	for _, rate := range []int{44100, 96000, 192000} {
-		t.Run(fmt.Sprint(rate), func(t *testing.T) {
-			s := newSpectrum(rate, 0)
-			per := float64(rate) / fftSize
-			last := int64(10 * per)
-			chunk := make([]float32, 2*fftSize)
-			// The decoder is over a second ahead of the audible chunk.
-			for c := int64(0); c <= last+int64(1.25*per); c++ {
-				s.feed(c*fftSize, chunk)
-			}
-			p := Player{
-				stream: &flacStream{spec: s, info: &meta.StreamInfo{SampleRate: uint32(rate)}},
-				out:    &audio.Player{}, playing: true, seeking: true, seekTo: 10 * time.Second,
-			}
-			lows, chunksPerSecond := p.AnalysisLows(nil)
-			if chunksPerSecond != per || float64(len(lows)) < 5*per {
-				t.Fatalf("only %.2f seconds of tempo history; need 5", float64(len(lows))/per)
-			}
-		})
+	s := newSpectrum(rate, 0)
+	chunk := make([]float32, 2*fftSize)
+	for off := 0; off < rate*21/4; off += fftSize {
+		s.feed(int64(off), chunk)
+	}
+	p := Player{
+		stream: &flacStream{spec: s, info: &meta.StreamInfo{SampleRate: rate}},
+		out:    &audio.Player{}, playing: true, seeking: true, seekTo: 4 * time.Second,
+	}
+	if _, _, ok := p.AnalysisLoudness(); !ok {
+		t.Fatal("not enough audible chunks to measure short-term loudness")
 	}
 }
 

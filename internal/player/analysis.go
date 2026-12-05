@@ -17,9 +17,8 @@ import (
 const (
 	// AnBands is how many bands each channel's spectrum is in.
 	AnBands = 64
-	// Keep ten seconds for tempo plus two for chunks decoded ahead of playback.
-	anTempoSeconds = 10
-	anRingSeconds  = anTempoSeconds + 2
+	// Keep the three-second loudness window plus two seconds of decoder read-ahead.
+	anRingSeconds = 5
 )
 
 // analyzing is whether the streams measure the analysis.
@@ -277,23 +276,6 @@ func (an *analyzer) at(chunk int64) (Analysis, bool) {
 	return out, true
 }
 
-// lows fills dst with the low end of the chunks up to last, oldest first,
-// and returns how many of the latest were measured without a gap.
-func (an *analyzer) lows(last int64, dst []float32) int {
-	an.mu.RLock()
-	defer an.mu.RUnlock()
-	n := 0
-	for i := len(dst) - 1; i >= 0; i-- {
-		c := last - int64(len(dst)-1-i)
-		if c < 0 || an.slots[c%int64(len(an.slots))].chunk != c {
-			break
-		}
-		dst[i] = an.slots[c%int64(len(an.slots))].low
-		n++
-	}
-	return n
-}
-
 // Analysis returns the analysis of what plays now, if it was measured.
 func (p *Player) Analysis() (Analysis, bool) {
 	an, chunk := p.analyzerNow()
@@ -301,24 +283,6 @@ func (p *Player) Analysis() (Analysis, bool) {
 		return Analysis{}, false
 	}
 	return an.at(chunk)
-}
-
-// AnalysisLows returns up to ten seconds of the measured low end, oldest
-// first, and the number of chunks per second. It reuses dst's capacity.
-func (p *Player) AnalysisLows(dst []float32) ([]float32, float64) {
-	an, chunk := p.analyzerNow()
-	if an == nil {
-		return dst[:0], 0
-	}
-	per := float64(an.rate) / fftSize
-	count := int(math.Ceil(anTempoSeconds * per))
-	if cap(dst) < count {
-		dst = make([]float32, count)
-	}
-	dst = dst[:count]
-	n := an.lows(chunk, dst)
-	copy(dst, dst[len(dst)-n:])
-	return dst[:n], per
 }
 
 func (p *Player) analyzerNow() (*analyzer, int64) {
